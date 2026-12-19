@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/SampleData/">
+    <File Path="job.txt" />
+    <File Path="job.xml" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path=".dockerignore" />
+    <File Path="readme.md" />
+    <File Path="TranslationManagement.Api/Dockerfile" />
+  </Folder>
+  <Project Path="External.ThirdParty.Services/External.ThirdParty.Services.csproj" />
+  <Project Path="TranslationManagement.Api/TranslationManagement.Api.csproj" />
+</Solution>
