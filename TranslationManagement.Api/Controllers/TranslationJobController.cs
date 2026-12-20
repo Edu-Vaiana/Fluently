@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TranslationManagement.Api.Controlers;
+using TranslationManagement.Api.Models;
 
 namespace TranslationManagement.Api.Controllers
 {
@@ -24,13 +25,6 @@ namespace TranslationManagement.Api.Controllers
             public string OriginalContent { get; set; }
             public string TranslatedContent { get; set; }
             public double Price { get; set; }
-        }
-
-        static class JobStatuses
-        {
-            internal static readonly string New = "New";
-            internal static readonly string Inprogress = "InProgress";
-            internal static readonly string Completed = "Completed";
         }
 
         private AppDbContext _context;
@@ -57,7 +51,7 @@ namespace TranslationManagement.Api.Controllers
         [HttpPost]
         public bool CreateJob(TranslationJob job)
         {
-            job.Status = "New";
+            job.Status = nameof(JobStatus.New);
             SetPrice(job);
             _context.TranslationJobs.Add(job);
             bool success = _context.SaveChanges() > 0;
@@ -111,15 +105,16 @@ namespace TranslationManagement.Api.Controllers
         public string UpdateJobStatus(int jobId, int translatorId, string newStatus = "")
         {
             _logger.LogInformation("Job status update request received: " + newStatus + " for job " + jobId.ToString() + " by translator " + translatorId);
-            if (typeof(JobStatuses).GetProperties().Count(prop => prop.Name == newStatus) == 0)
+            if (ParseStatus(newStatus) is not JobStatus targetStatus)
             {
                 return "invalid status";
             }
 
             var job = _context.TranslationJobs.Single(j => j.Id == jobId);
+            var currentStatus = ParseStatus(job.Status);
 
-            bool isInvalidStatusChange = (job.Status == JobStatuses.New && newStatus == JobStatuses.Completed) ||
-                                         job.Status == JobStatuses.Completed || newStatus == JobStatuses.New;
+            bool isInvalidStatusChange = (currentStatus == JobStatus.New && targetStatus == JobStatus.Completed) ||
+                                         currentStatus == JobStatus.Completed || targetStatus == JobStatus.New;
             if (isInvalidStatusChange)
             {
                 return "invalid status change";
@@ -129,5 +124,10 @@ namespace TranslationManagement.Api.Controllers
             _context.SaveChanges();
             return "updated";
         }
+
+        private static JobStatus? ParseStatus(string value) =>
+            Enum.TryParse<JobStatus>(value, out var status) && Enum.GetName(status) == value
+                ? status
+                : null;
     }
 }
