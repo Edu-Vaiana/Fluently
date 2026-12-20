@@ -9,5 +9,6 @@
     <File Path="TranslationManagement.Api/Dockerfile" />
   </Folder>
   <Project Path="External.ThirdParty.Services/External.ThirdParty.Services.csproj" />
+  <Project Path="TranslationManagement.Api.IntegrationTests/TranslationManagement.Api.IntegrationTests.csproj" />
   <Project Path="TranslationManagement.Api/TranslationManagement.Api.csproj" />
 </Solution>
