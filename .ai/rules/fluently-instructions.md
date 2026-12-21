@@ -5,6 +5,7 @@
 - Use plural nouns in kebab-case for resources. Put IDs in the path and filters in the query string, for example `GET /api/jobs/{id}` and `GET /api/translators?name=Ana`.
 - Match the HTTP method and status code to the operation. Return `201 Created` with a `Location` header for a new resource and `204 No Content` for an update with no response body.
 - Use typed responses. In controllers, use `ActionResult<T>` when an action can return a value or an error. Expose only the fields in the API contract.
+- For required status query parameters, use model binding with a query DTO containing a nullable enum marked with `[Required]` and `[EnumDataType]`.
 - Return `ProblemDetails` or `ValidationProblemDetails` for errors, not strings or anonymous objects. Use `400` for invalid input, `404` for a missing resource and `409` for a state conflict. Let the shared exception handler handle unexpected failures.
 - For database-backed lists, apply filters before loading results. If paging is needed, use a stable order, cap the page size on the server and allow only supported sort fields. Pass the request cancellation token to asynchronous queries.
 
