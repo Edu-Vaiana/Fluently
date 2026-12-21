@@ -27,9 +27,11 @@ namespace TranslationManagement.Api.Controllers
         }
 
         [HttpGet]
-        public TranslationJob[] GetJobs()
+        public async Task<ActionResult<JobsPage>> GetJobs(
+            [FromQuery] GetJobsRequest request,
+            CancellationToken cancellationToken)
         {
-            return _jobService.GetJobs();
+            return await _jobService.GetJobsAsync(request, cancellationToken);
         }
 
         [HttpPost]

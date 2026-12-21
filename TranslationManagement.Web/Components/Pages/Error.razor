@@ -1,5 +1,4 @@
 ﻿@page "/Error"
-@using System.Diagnostics
 
 <PageTitle>Error</PageTitle>
 
@@ -14,18 +13,3 @@
 }
 
 <p>Otherwise, take a coffee break on the office terrace, though it might be a bit chilly these days.</p>
-
-@code{
-    [CascadingParameter]
-    private HttpContext? HttpContext { get; set; }
-
-    [PersistentState]
-    public string? RequestId { get; set; }
-
-    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
-
-    protected override void OnInitialized()
-    {
-        RequestId ??= Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
-    }
-}

@@ -1,7 +1,6 @@
 @page "/translators"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inherits ApiListPage<Translator>
-@inject TranslationManagementClient Client
 
 <PageTitle>Translators</PageTitle>
 
@@ -43,9 +42,4 @@ else
             }
         </tbody>
     </table>
-}
-
-@code {
-    protected override Task<Translator[]> LoadItemsAsync(CancellationToken cancellationToken) =>
-        Client.GetTranslatorsAsync(cancellationToken);
 }

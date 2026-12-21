@@ -1,58 +1,74 @@
 @page "/translationjobs"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@inherits ApiListPage<TranslationJob>
-@inject TranslationManagementClient Client
+@implements IDisposable
 
 <PageTitle>Translation Jobs</PageTitle>
 
 <h1>Translation Jobs</h1>
 <p><a href="">Home</a></p>
 
-@if (IsLoading)
+<label for="job-status">Filter by status:</label>
+<select id="job-status" @bind="_selectedStatus" @bind:after="OnStatusChangedAsync">
+    <option value="">All statuses</option>
+    <option value="New">New</option>
+    <option value="InProgress">In progress</option>
+    <option value="Completed">Completed</option>
+</select>
+
+@if (_isLoading)
 {
     <p role="status">Loading jobs...</p>
 }
-else if (LoadFailed)
+else if (_loadFailed)
 {
     <p role="alert">
         Could not load jobs. Check the API and try again. Otherwise, take a coffee break on the
         terrace, though it might be a bit chilly these days.
     </p>
-}
-else if (Items.Length == 0)
-{
-    <p>No jobs found.</p>
+    <button @onclick="LoadJobsAsync">Try again</button>
 }
 else
 {
-    <table>
-        <thead>
-            <tr>
-                <th scope="col">Id</th>
-                <th scope="col">Customer</th>
-                <th scope="col">Status</th>
-                <th scope="col">Original content</th>
-                <th scope="col">Translated content</th>
-                <th scope="col">Price</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var job in Items)
-            {
+    @if (_jobs!.Items.Length == 0)
+    {
+        if (_jobs.TotalCount > 0)
+        {
+            <p>No jobs found on this page.</p>
+        }
+        else
+        {
+            <p>@(string.IsNullOrEmpty(_selectedStatus) ? "No jobs found." : "No jobs found with this status.")</p>
+        }
+    }
+    else
+    {
+        <table>
+            <thead>
                 <tr>
-                    <td>@job.Id</td>
-                    <td>@job.CustomerName</td>
-                    <td>@job.Status</td>
-                    <td>@job.OriginalContent</td>
-                    <td>@job.TranslatedContent</td>
-                    <td>@job.Price</td>
+                    <th scope="col">Id</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Original content</th>
+                    <th scope="col">Translated content</th>
+                    <th scope="col">Price</th>
                 </tr>
-            }
-        </tbody>
-    </table>
-}
-
-@code {
-    protected override Task<TranslationJob[]> LoadItemsAsync(CancellationToken cancellationToken) =>
-        Client.GetJobsAsync(cancellationToken);
+            </thead>
+            <tbody>
+                @foreach (var job in _jobs.Items)
+                {
+                    <tr>
+                        <td>@job.Id</td>
+                        <td>@job.CustomerName</td>
+                        <td>@job.Status</td>
+                        <td>@job.OriginalContent</td>
+                        <td>@job.TranslatedContent</td>
+                        <td>@job.Price</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    <p>Page @_jobs.Page - @_jobs.TotalCount jobs found.</p>
+    <button @onclick="PreviousPageAsync" disabled="@(_jobs.Page <= 1)">Previous</button>
+    <button @onclick="NextPageAsync" disabled="@((long)_jobs.Page * _jobs.PageSize >= _jobs.TotalCount)">Next</button>
 }

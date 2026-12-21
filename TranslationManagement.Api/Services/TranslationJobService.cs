@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using TranslationManagement.Api.Calculations;
 using TranslationManagement.Api.JobFiles;
 using TranslationManagement.Api.Models;
@@ -14,9 +15,25 @@ public sealed class TranslationJobService(
     JobNotificationSender notifications,
     JobFileImporter fileImporter)
 {
-    public TranslationJob[] GetJobs()
+    public async Task<JobsPage> GetJobsAsync(GetJobsRequest request, CancellationToken cancellationToken)
     {
-        return context.TranslationJobs.ToArray();
+        var query = context.TranslationJobs.AsNoTracking();
+        if (request.Status is not null)
+        {
+            var status = request.Status.Value.ToString();
+            query = query.Where(job => EF.Functions.Collate(job.Status, "NOCASE") == status);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var offset = ((long)request.Page - 1) * request.PageSize;
+        var items = offset >= totalCount
+            ? []
+            : await query.OrderBy(job => job.Id)
+                .Skip((int)offset)
+                .Take(request.PageSize)
+                .ToArrayAsync(cancellationToken);
+
+        return new JobsPage(items, totalCount, request.Page, request.PageSize);
     }
 
     public async Task<bool> CreateJobAsync(TranslationJob job, CancellationToken cancellationToken)

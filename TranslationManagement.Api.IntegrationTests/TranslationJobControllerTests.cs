@@ -75,9 +75,86 @@ public class TranslationJobControllerTests : IDisposable
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var jobs = await response.Content.ReadFromJsonAsync<TranslationJob[]>();
-        Assert.NotNull(jobs);
-        Assert.Equivalent(job, Assert.Single(jobs));
+        var result = await response.Content.ReadFromJsonAsync<JobsPage>();
+        Assert.NotNull(result);
+        Assert.Equivalent(job, Assert.Single(result.Items));
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal(1, result.Page);
+        Assert.Equal(10, result.PageSize);
+    }
+
+    [Fact]
+    public async Task GetJobs_FilteredSecondPage_ReturnsOrderedMatchesAndFilteredTotal()
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.Database.EnsureCreated();
+        context.TranslationJobs.AddRange(
+            new TranslationJob { Id = 40, Status = "New", CustomerName = "D", OriginalContent = "", TranslatedContent = "" },
+            new TranslationJob { Id = 10, Status = "new", CustomerName = "A", OriginalContent = "", TranslatedContent = "" },
+            new TranslationJob { Id = 20, Status = "Completed", CustomerName = "B", OriginalContent = "", TranslatedContent = "" },
+            new TranslationJob { Id = 30, Status = "New", CustomerName = "C", OriginalContent = "", TranslatedContent = "" });
+        context.SaveChanges();
+
+        // Act
+        using var response = await _client.GetAsync("/api/jobs/GetJobs?status=new&page=2&pageSize=1");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JobsPage>();
+        Assert.NotNull(result);
+        Assert.Equal(30, Assert.Single(result.Items).Id);
+        Assert.Equal(3, result.TotalCount);
+        Assert.Equal(2, result.Page);
+        Assert.Equal(1, result.PageSize);
+    }
+
+    [Theory]
+    [InlineData("?status=Completed&page=1&pageSize=2", 0)]
+    [InlineData("?page=2147483647&pageSize=100", 1)]
+    public async Task GetJobs_NoItemsOnRequestedPage_ReturnsEmptyPageAndTotal(string query, int totalCount)
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        AddNewJob(context);
+
+        // Act
+        using var response = await _client.GetAsync($"/api/jobs/GetJobs{query}");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JobsPage>();
+        Assert.NotNull(result);
+        Assert.Empty(result.Items);
+        Assert.Equal(totalCount, result.TotalCount);
+    }
+
+    [Theory]
+    [InlineData("status=unknown")]
+    [InlineData("status=99")]
+    [InlineData("page=0")]
+    [InlineData("page=-1")]
+    [InlineData("page=not-a-number")]
+    [InlineData("pageSize=0")]
+    [InlineData("pageSize=101")]
+    public async Task GetJobs_InvalidQuery_ReturnsValidationProblem(string query)
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.Database.EnsureCreated();
+
+        // Act
+        using var response = await _client.GetAsync($"/api/jobs/GetJobs?{query}");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.NotEmpty(problem.Errors);
     }
 
     [Fact]

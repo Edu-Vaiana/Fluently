@@ -8,21 +8,25 @@ namespace TranslationManagement.Web.UnitTests;
 public class TranslationManagementClientTests
 {
     [Fact]
-    public async Task GetJobsAsync_ApiReturnsJobs_DeserializesAllJobs()
+    public async Task GetJobsAsync_FilterAndPageRequested_SendsQueryAndDeserializesPage()
     {
         // Arrange
         using var handler = new StubHandler(
             HttpStatusCode.OK,
-            """[{"id":7,"customerName":"Customer A","status":"New","originalContent":"Hello","translatedContent":"","price":1.5},{"id":8,"customerName":"Customer B","status":"Completed","originalContent":"World","translatedContent":"Mundo","price":2}]""");
+            """{"items":[{"id":7,"customerName":"Customer A","status":"New","originalContent":"Hello","translatedContent":"","price":1.5},{"id":8,"customerName":"Customer B","status":"Completed","originalContent":"World","translatedContent":"Mundo","price":2}],"totalCount":12,"page":2,"pageSize":10}""");
         using var httpClient = CreateHttpClient(handler);
         var client = new TranslationManagementClient(httpClient);
 
         // Act
-        var jobs = await client.GetJobsAsync(CancellationToken.None);
+        var result = await client.GetJobsAsync("New", 2, 10, CancellationToken.None);
 
         // Assert
         Assert.Equal("/api/jobs/GetJobs", handler.Path);
-        Assert.Collection(jobs,
+        Assert.Equal("?page=2&pageSize=10&status=New", handler.Query);
+        Assert.Equal(12, result.TotalCount);
+        Assert.Equal(2, result.Page);
+        Assert.Equal(10, result.PageSize);
+        Assert.Collection(result.Items,
             job => Assert.Equal("Customer A", job.CustomerName),
             job => Assert.Equal("Mundo", job.TranslatedContent));
     }
@@ -51,15 +55,34 @@ public class TranslationManagementClientTests
     public async Task GetJobsAsync_ApiReturnsEmptyList_ReturnsEmptyList()
     {
         // Arrange
-        using var handler = new StubHandler(HttpStatusCode.OK, "[]");
+        using var handler = new StubHandler(HttpStatusCode.OK, """{"items":[],"totalCount":0,"page":1,"pageSize":10}""");
         using var httpClient = CreateHttpClient(handler);
         var client = new TranslationManagementClient(httpClient);
 
         // Act
-        var jobs = await client.GetJobsAsync(CancellationToken.None);
+        var result = await client.GetJobsAsync(null, 1, 10, CancellationToken.None);
 
         // Assert
-        Assert.Empty(jobs);
+        Assert.Equal("?page=1&pageSize=10", handler.Query);
+        Assert.Empty(result.Items);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("invalid json")]
+    public async Task GetJobsAsync_ApiReturnsInvalidPage_ThrowsJsonException(string response)
+    {
+        // Arrange
+        using var handler = new StubHandler(HttpStatusCode.OK, response);
+        using var httpClient = CreateHttpClient(handler);
+        var client = new TranslationManagementClient(httpClient);
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => client.GetJobsAsync(null, 1, 10, CancellationToken.None));
+
+        // Assert
+        Assert.IsType<JsonException>(exception);
     }
 
     [Theory]
@@ -100,12 +123,14 @@ public class TranslationManagementClientTests
     private sealed class StubHandler(HttpStatusCode status, string response) : HttpMessageHandler
     {
         public string? Path { get; private set; }
+        public string? Query { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             Path = request.RequestUri?.AbsolutePath;
+            Query = request.RequestUri?.Query;
             return Task.FromResult(new HttpResponseMessage(status)
             {
                 Content = new StringContent(response, Encoding.UTF8, "application/json")
