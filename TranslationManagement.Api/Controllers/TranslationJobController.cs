@@ -98,22 +98,26 @@ namespace TranslationManagement.Api.Controllers
         }
 
         [HttpPost]
-        public string UpdateJobStatus([FromQuery] UpdateJobStatusRequest request)
+        public IActionResult UpdateJobStatus([FromQuery] UpdateJobStatusRequest request)
         {
             var newStatus = request.NewStatus.Value;
             _logger.LogInformation("Job status update request received: " + newStatus + " for job " + request.JobId.ToString() + " by translator " + request.TranslatorId);
-            var job = _context.TranslationJobs.Single(j => j.Id == request.JobId);
+            var job = _context.TranslationJobs.SingleOrDefault(j => j.Id == request.JobId);
+            if (job is null)
+            {
+                return Problem(title: "Job not found", statusCode: StatusCodes.Status404NotFound);
+            }
 
             bool isInvalidStatusChange = (job.Status == nameof(TranslationJobStatus.New) && newStatus == TranslationJobStatus.Completed) ||
                                          job.Status == nameof(TranslationJobStatus.Completed) || newStatus == TranslationJobStatus.New;
             if (isInvalidStatusChange)
             {
-                return "invalid status change";
+                return Problem(title: "Invalid status change", statusCode: StatusCodes.Status409Conflict);
             }
 
             job.Status = newStatus.ToString();
             _context.SaveChanges();
-            return "updated";
+            return NoContent();
         }
     }
 

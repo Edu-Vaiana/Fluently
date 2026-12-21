@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.Linq;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -47,15 +48,20 @@ namespace TranslationManagement.Api.Controlers
         }
         
         [HttpPost]
-        public string UpdateTranslatorStatus([FromQuery] UpdateTranslatorStatusRequest request)
+        public IActionResult UpdateTranslatorStatus([FromQuery] UpdateTranslatorStatusRequest request)
         {
             var newStatus = request.NewStatus.Value;
             _logger.LogInformation("User status update request: " + newStatus + " for user " + request.Translator.ToString());
-            var job = _context.Translators.Single(j => j.Id == request.Translator);
+            var job = _context.Translators.SingleOrDefault(j => j.Id == request.Translator);
+            if (job is null)
+            {
+                return Problem(title: "Translator not found", statusCode: StatusCodes.Status404NotFound);
+            }
+
             job.Status = newStatus.ToString();
             _context.SaveChanges();
 
-            return "updated";
+            return NoContent();
         }
     }
 

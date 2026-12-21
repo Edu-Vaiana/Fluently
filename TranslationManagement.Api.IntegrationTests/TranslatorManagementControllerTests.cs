@@ -58,8 +58,8 @@ public class TranslatorManagementControllerTests
         // Assert
         if (expectedStatus is not null)
         {
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal("updated", await response.Content.ReadAsStringAsync());
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+            Assert.Empty(await response.Content.ReadAsStringAsync());
             Assert.Equal(expectedStatus, context.Translators.AsNoTracking().Single().Status);
         }
         else
@@ -70,6 +70,35 @@ public class TranslatorManagementControllerTests
             Assert.Contains("newStatus", problem.Errors.Keys, StringComparer.OrdinalIgnoreCase);
             Assert.Equal("Applicant", context.Translators.AsNoTracking().Single().Status);
         }
+    }
+
+    [Fact]
+    public async Task UpdateTranslatorStatus_UnknownTranslator_ReturnsNotFoundProblemAndPreservesExistingTranslator()
+    {
+        // Arrange
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        using var host = StartHost(connection);
+        using var client = host.GetTestClient();
+        using var scope = host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.Database.EnsureCreated();
+        var translator = new TranslatorModel { Name = "Ana", Status = "Applicant" };
+        context.Translators.Add(translator);
+        context.SaveChanges();
+
+        // Act
+        using var response = await client.PostAsync(
+            $"/api/TranslatorsManagement/UpdateTranslatorStatus?Translator={translator.Id + 1}&newStatus=Certified",
+            null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Equal((int)HttpStatusCode.NotFound, problem.Status);
+        Assert.Equivalent(translator, context.Translators.AsNoTracking().Single());
     }
 
     [Fact]

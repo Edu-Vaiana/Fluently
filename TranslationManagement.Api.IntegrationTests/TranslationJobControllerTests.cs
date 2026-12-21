@@ -120,32 +120,43 @@ public class TranslationJobControllerTests : IDisposable
         var job = AddNewJob(context);
 
         // Act
-        var started = await UpdateJobStatus(job.Id, "InProgress");
+        using var started = await UpdateJobStatus(job.Id, "InProgress");
         var intermediateStatus = context.TranslationJobs.AsNoTracking().Single().Status;
-        var completed = await UpdateJobStatus(job.Id, "Completed");
+        using var completed = await UpdateJobStatus(job.Id, "Completed");
 
         // Assert
-        Assert.Equal("updated", started);
+        Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
+        Assert.Empty(await started.Content.ReadAsStringAsync());
         Assert.Equal("InProgress", intermediateStatus);
-        Assert.Equal("updated", completed);
+        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+        Assert.Empty(await completed.Content.ReadAsStringAsync());
         Assert.Equal("Completed", context.TranslationJobs.AsNoTracking().Single().Status);
     }
 
     [Theory]
-    [InlineData("Completed")]
-    [InlineData("0")]
-    public async Task UpdateJobStatus_ForbiddenTargetForNewJob_RejectsChangeAndPreservesJob(string newStatus)
+    [InlineData("New", "Completed")]
+    [InlineData("New", "0")]
+    [InlineData("Completed", "InProgress")]
+    public async Task UpdateJobStatus_ForbiddenTransition_ReturnsConflictProblemAndPreservesJob(
+        string currentStatus,
+        string newStatus)
     {
         // Arrange
         using var scope = _host.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var job = AddNewJob(context);
+        job.Status = currentStatus;
+        context.SaveChanges();
 
         // Act
-        var response = await UpdateJobStatus(job.Id, newStatus);
+        using var response = await UpdateJobStatus(job.Id, newStatus);
 
         // Assert
-        Assert.Equal("invalid status change", response);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Equal((int)HttpStatusCode.Conflict, problem.Status);
         Assert.Equivalent(job, context.TranslationJobs.AsNoTracking().Single());
     }
 
@@ -162,10 +173,11 @@ public class TranslationJobControllerTests : IDisposable
         var job = AddNewJob(context);
 
         // Act
-        var response = await UpdateJobStatus(job.Id, newStatus);
+        using var response = await UpdateJobStatus(job.Id, newStatus);
 
         // Assert
-        Assert.Equal("updated", response);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsStringAsync());
         Assert.Equal("InProgress", context.TranslationJobs.AsNoTracking().Single().Status);
     }
 
@@ -194,6 +206,27 @@ public class TranslationJobControllerTests : IDisposable
         Assert.Equivalent(job, context.TranslationJobs.AsNoTracking().Single());
     }
 
+    [Fact]
+    public async Task UpdateJobStatus_UnknownJob_ReturnsNotFoundProblemAndPreservesExistingJob()
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var job = AddNewJob(context);
+
+        // Act
+        using var response = await _client.PostAsync(
+            $"/api/jobs/UpdateJobStatus?jobId={job.Id + 1}&translatorId=1&newStatus=InProgress", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Equal((int)HttpStatusCode.NotFound, problem.Status);
+        Assert.Equivalent(job, context.TranslationJobs.AsNoTracking().Single());
+    }
+
     private static TranslationJob AddNewJob(AppDbContext context)
     {
         context.Database.EnsureCreated();
@@ -210,13 +243,9 @@ public class TranslationJobControllerTests : IDisposable
         return job;
     }
 
-    private async Task<string> UpdateJobStatus(int jobId, string newStatus)
-    {
-        using var response = await _client.PostAsync(
+    private Task<HttpResponseMessage> UpdateJobStatus(int jobId, string newStatus) =>
+        _client.PostAsync(
             $"/api/jobs/UpdateJobStatus?jobId={jobId}&translatorId=1&newStatus={newStatus}", null);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return await response.Content.ReadAsStringAsync();
-    }
 
     public void Dispose()
     {
