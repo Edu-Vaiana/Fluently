@@ -31,7 +31,7 @@ namespace TranslationManagement.Api.Controllers
             [FromQuery] GetJobsRequest request,
             CancellationToken cancellationToken)
         {
-            return await _jobService.GetJobsAsync(request, cancellationToken);
+            return await _jobService.GetJobsAsync(request.Status, request.Page, request.PageSize, cancellationToken);
         }
 
         [HttpPost]

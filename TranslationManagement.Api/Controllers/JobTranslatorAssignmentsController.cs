@@ -17,7 +17,7 @@ public class JobTranslatorAssignmentsController(JobTranslatorAssignmentService a
         var assignment = assignments.GetAssignment(jobId);
         return assignment is null
             ? Problem(title: "Job not found", statusCode: StatusCodes.Status404NotFound)
-            : Ok(assignment);
+            : Ok(new JobTranslatorAssignmentResponse(assignment.TranslatorId));
     }
 
     [HttpPut]

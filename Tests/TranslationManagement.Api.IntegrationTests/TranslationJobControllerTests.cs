@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Moq;
@@ -60,6 +62,31 @@ public class TranslationJobControllerTests : IDisposable
 
         // Assert
         Assert.False(hasPendingModelChanges);
+    }
+
+    [Fact]
+    public void AppDbContext_ExistingDatabase_UpgradesAndPreservesData()
+    {
+        // Arrange
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        using var context = new AppDbContext(options);
+        var migrator = context.GetService<IMigrator>();
+        migrator.Migrate("20210203102420_InitialCreate");
+        context.Database.ExecuteSqlRaw(
+            "INSERT INTO TranslationJobs (Id, CustomerName, Status, OriginalContent, TranslatedContent, Price) " +
+            "VALUES (1, 'Existing customer', 'New', 'Hello', '', 0.05)");
+
+        // Act
+        context.Database.Migrate();
+
+        // Assert
+        var job = context.TranslationJobs.Single();
+        Assert.Equal("Existing customer", job.CustomerName);
+        Assert.Equal("New", job.Status);
+        Assert.Null(job.AssignedTranslatorId);
+        Assert.Empty(context.Database.GetPendingMigrations());
     }
 
     [Fact]

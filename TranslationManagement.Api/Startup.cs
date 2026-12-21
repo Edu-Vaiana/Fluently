@@ -8,6 +8,8 @@ using TranslationManagement.Api.DemoData;
 using TranslationManagement.Api.JobFiles;
 using TranslationManagement.Api.Notifications;
 using TranslationManagement.Api.Services;
+using TranslationManagement.Business;
+using TranslationManagement.DAL;
 
 namespace TranslationManagement.Api
 {
@@ -30,6 +32,7 @@ namespace TranslationManagement.Api
             services.AddScoped<TranslationJobService>();
             services.AddScoped<DemoDataSeeder>();
             services.AddScoped<JobTranslatorAssignmentService>();
+            services.AddScoped<IJobStore, JobStore>();
             services.AddSwaggerGen(c =>
             {
                 c.SwaggerDoc("v1", new OpenApiInfo { Title = "TranslationManagement.Api", Version = "v1" });

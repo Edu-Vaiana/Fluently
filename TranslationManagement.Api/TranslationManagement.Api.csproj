@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\External.ThirdParty.Services\External.ThirdParty.Services.csproj" />
+    <ProjectReference Include="..\TranslationManagement.Business\TranslationManagement.Business.csproj" />
+    <ProjectReference Include="..\TranslationManagement.DAL\TranslationManagement.DAL.csproj" />
   </ItemGroup>
 
 </Project>

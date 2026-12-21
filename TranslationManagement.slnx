@@ -15,5 +15,7 @@
   </Folder>
   <Project Path="External.ThirdParty.Services/External.ThirdParty.Services.csproj" />
   <Project Path="TranslationManagement.Api/TranslationManagement.Api.csproj" />
+  <Project Path="TranslationManagement.Business/TranslationManagement.Business.csproj" />
+  <Project Path="TranslationManagement.DAL/TranslationManagement.DAL.csproj" />
   <Project Path="TranslationManagement.Web/TranslationManagement.Web.csproj" />
 </Solution>

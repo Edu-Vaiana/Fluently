@@ -3,6 +3,7 @@ using External.ThirdParty.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Polly;
 using Polly.Retry;
+using TranslationManagement.Business;
 
 namespace TranslationManagement.Api.Notifications;
 
@@ -26,6 +27,7 @@ public static class NotificationRegistration
 
             services.AddTransient<INotificationService, UnreliableNotificationService>();
             services.AddTransient<JobNotificationSender>();
+            services.AddTransient<IJobNotificationSender>(provider => provider.GetRequiredService<JobNotificationSender>());
             services.AddResiliencePipeline<string, bool>(nameof(JobNotificationSender), (builder, context) =>
             {
                 var settings = context.GetOptions<NotificationSettings>();

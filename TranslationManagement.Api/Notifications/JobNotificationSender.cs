@@ -5,13 +5,14 @@ using External.ThirdParty.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Polly;
+using TranslationManagement.Business;
 
 namespace TranslationManagement.Api.Notifications;
 
 public sealed class JobNotificationSender(
     INotificationService service,
     [FromKeyedServices(nameof(JobNotificationSender))] ResiliencePipeline<bool> pipeline,
-    ILogger<JobNotificationSender> logger)
+    ILogger<JobNotificationSender> logger) : IJobNotificationSender
 {
     public async Task SendAsync(int jobId, CancellationToken cancellationToken)
     {

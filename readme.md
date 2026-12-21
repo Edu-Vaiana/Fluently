@@ -43,6 +43,14 @@ Commit to master, follow usual git culture.
 Please include a note regarding how to run.
 
 # Added notes
+## Project structure
+
+The API hosts the HTTP endpoints, `TranslationManagement.Business` contains the
+business models, rules and services, and `TranslationManagement.DAL` contains
+the database context, migrations and demo data. The separate
+`TranslationManagement.Web` project hosts the Blazor client. Test projects are
+grouped under `Tests`.
+
 ## Note regarding how to run
 
 Run the API and the separate Blazor web app in separate terminals:
