@@ -8,10 +8,12 @@
     <File Path="readme.md" />
     <File Path="TranslationManagement.Api/Dockerfile" />
   </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/TranslationManagement.Api.IntegrationTests/TranslationManagement.Api.IntegrationTests.csproj" />
+    <Project Path="Tests/TranslationManagement.Api.UnitTests/TranslationManagement.Api.UnitTests.csproj" />
+    <Project Path="Tests/TranslationManagement.Web.UnitTests/TranslationManagement.Web.UnitTests.csproj" />
+  </Folder>
   <Project Path="External.ThirdParty.Services/External.ThirdParty.Services.csproj" />
-  <Project Path="TranslationManagement.Api.IntegrationTests/TranslationManagement.Api.IntegrationTests.csproj" />
-  <Project Path="TranslationManagement.Api.UnitTests/TranslationManagement.Api.UnitTests.csproj" />
   <Project Path="TranslationManagement.Api/TranslationManagement.Api.csproj" />
-  <Project Path="TranslationManagement.Web.UnitTests/TranslationManagement.Web.UnitTests.csproj" />
   <Project Path="TranslationManagement.Web/TranslationManagement.Web.csproj" />
 </Solution>
