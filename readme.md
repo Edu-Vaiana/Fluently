@@ -54,4 +54,5 @@ dotnet run --project TranslationManagement.Web
 In development, the web app opens at `http://localhost:5251` and its HTTP client
 uses the API at `http://localhost:5000/`. Configure `Api:BaseAddress` (including
 the trailing slash) for other environments, for example with the environment
-variable `Api__BaseAddress`. The job listing is not implemented yet.
+variable `Api__BaseAddress`. The home page links to the job and translator
+listings; both require the API to be running.

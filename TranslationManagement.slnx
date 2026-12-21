@@ -12,5 +12,6 @@
   <Project Path="TranslationManagement.Api.IntegrationTests/TranslationManagement.Api.IntegrationTests.csproj" />
   <Project Path="TranslationManagement.Api.UnitTests/TranslationManagement.Api.UnitTests.csproj" />
   <Project Path="TranslationManagement.Api/TranslationManagement.Api.csproj" />
+  <Project Path="TranslationManagement.Web.UnitTests/TranslationManagement.Web.UnitTests.csproj" />
   <Project Path="TranslationManagement.Web/TranslationManagement.Web.csproj" />
 </Solution>

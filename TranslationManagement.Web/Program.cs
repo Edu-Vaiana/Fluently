@@ -1,3 +1,4 @@
+using TranslationManagement.Web;
 using TranslationManagement.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,7 +9,7 @@ var apiBaseUri = new Uri(apiBaseAddress, UriKind.Absolute);
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
-builder.Services.AddHttpClient("TranslationManagementApi", client => client.BaseAddress = apiBaseUri);
+builder.Services.AddHttpClient<TranslationManagementClient>(client => client.BaseAddress = apiBaseUri);
 
 var app = builder.Build();
 

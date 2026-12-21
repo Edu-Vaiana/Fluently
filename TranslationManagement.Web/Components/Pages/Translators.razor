@@ -1,0 +1,51 @@
+@page "/translators"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits ApiListPage<Translator>
+@inject TranslationManagementClient Client
+
+<PageTitle>Translators</PageTitle>
+
+<h1>Translators</h1>
+<p><a href="">Home</a></p>
+
+@if (IsLoading)
+{
+    <p role="status">Loading translators...</p>
+}
+else if (LoadFailed)
+{
+    <p role="alert">Could not load translators. Check the API and try again.</p>
+}
+else if (Items.Length == 0)
+{
+    <p>No translators found.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Id</th>
+                <th scope="col">Name</th>
+                <th scope="col">Hourly rate</th>
+                <th scope="col">Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var translator in Items)
+            {
+                <tr>
+                    <td>@translator.Id</td>
+                    <td>@translator.Name</td>
+                    <td>@translator.HourlyRate</td>
+                    <td>@translator.Status</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    protected override Task<Translator[]> LoadItemsAsync(CancellationToken cancellationToken) =>
+        Client.GetTranslatorsAsync(cancellationToken);
+}

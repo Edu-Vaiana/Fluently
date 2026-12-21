@@ -1,0 +1,58 @@
+@page "/translationjobs"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits ApiListPage<TranslationJob>
+@inject TranslationManagementClient Client
+
+<PageTitle>Translation Jobs</PageTitle>
+
+<h1>Translation Jobs</h1>
+<p><a href="">Home</a></p>
+
+@if (IsLoading)
+{
+    <p role="status">Loading jobs...</p>
+}
+else if (LoadFailed)
+{
+    <p role="alert">
+        Could not load jobs. Check the API and try again. Otherwise, take a coffee break on the
+        terrace, though it might be a bit chilly these days.
+    </p>
+}
+else if (Items.Length == 0)
+{
+    <p>No jobs found.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Id</th>
+                <th scope="col">Customer</th>
+                <th scope="col">Status</th>
+                <th scope="col">Original content</th>
+                <th scope="col">Translated content</th>
+                <th scope="col">Price</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var job in Items)
+            {
+                <tr>
+                    <td>@job.Id</td>
+                    <td>@job.CustomerName</td>
+                    <td>@job.Status</td>
+                    <td>@job.OriginalContent</td>
+                    <td>@job.TranslatedContent</td>
+                    <td>@job.Price</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    protected override Task<TranslationJob[]> LoadItemsAsync(CancellationToken cancellationToken) =>
+        Client.GetJobsAsync(cancellationToken);
+}
