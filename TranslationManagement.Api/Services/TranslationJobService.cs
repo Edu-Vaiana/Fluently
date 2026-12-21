@@ -77,29 +77,19 @@ public sealed class TranslationJobService(
             return JobStatusUpdateResult.JobNotFound;
         }
 
-        bool isInvalidStatusChange = (job.Status == nameof(TranslationJobStatus.New) && newStatus == TranslationJobStatus.Completed) ||
-                                     job.Status == nameof(TranslationJobStatus.Completed) || newStatus == TranslationJobStatus.New;
-        if (isInvalidStatusChange)
+        var result = JobStatusRules.ValidateTransition(job.Status, newStatus, job.AssignedTranslatorId.HasValue);
+        if (result != JobStatusUpdateResult.Success)
         {
-            return JobStatusUpdateResult.InvalidStatusChange;
+            return result;
         }
 
-        if (job.Status == nameof(TranslationJobStatus.New) && newStatus == TranslationJobStatus.InProgress)
+        if (JobStatusRules.RequiresTranslator(job.Status, newStatus))
         {
-            if (job.AssignedTranslatorId is null)
-            {
-                return JobStatusUpdateResult.TranslatorNotAssigned;
-            }
-
             var translator = context.Translators.SingleOrDefault(t => t.Id == translatorId);
-            if (translator is null)
+            result = JobStatusRules.ValidateTranslator(translator);
+            if (result != JobStatusUpdateResult.Success)
             {
-                return JobStatusUpdateResult.TranslatorNotFound;
-            }
-
-            if (translator.Status != nameof(TranslatorStatus.Certified))
-            {
-                return JobStatusUpdateResult.TranslatorNotCertified;
+                return result;
             }
         }
 
