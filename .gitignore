@@ -6,6 +6,8 @@ dist
 *.user
 .vs
 wwwroot
+!TranslationManagement.Web/wwwroot/
+!TranslationManagement.Web/wwwroot/app.css
 wwwroot_node
 .tmp
 /Moravia.UM.Demo

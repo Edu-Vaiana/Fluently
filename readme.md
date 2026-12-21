@@ -41,3 +41,17 @@ Our tools of choice are React (CRA) + Typescript but use what you prefer
 Clone/fork to your repo and deliver as a link to your repo or share the `git-archive`. 
 Commit to master, follow usual git culture. 
 Please include a note regarding how to run.
+
+## Note regarding how to run
+
+Run the API and the separate Blazor web app in separate terminals:
+
+```powershell
+dotnet run --project TranslationManagement.Api
+dotnet run --project TranslationManagement.Web
+```
+
+In development, the web app opens at `http://localhost:5251` and its HTTP client
+uses the API at `http://localhost:5000/`. Configure `Api:BaseAddress` (including
+the trailing slash) for other environments, for example with the environment
+variable `Api__BaseAddress`. The job listing is not implemented yet.
