@@ -10,6 +10,8 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Moq;
+using TranslationManagement.Api.JobFiles;
+using TranslationManagement.Api.JobFiles.Models;
 using TranslationManagement.Api.Models;
 using Xunit;
 
@@ -61,6 +63,24 @@ public class TranslationJobControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task GetJobs_ExistingJob_ReturnsSavedJob()
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var job = AddNewJob(context);
+
+        // Act
+        using var response = await _client.GetAsync("/api/jobs/GetJobs");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var jobs = await response.Content.ReadFromJsonAsync<TranslationJob[]>();
+        Assert.NotNull(jobs);
+        Assert.Equivalent(job, Assert.Single(jobs));
+    }
+
+    [Fact]
     public async Task CreateJob_NotificationsReturnFalse_SavesOnceAndReturnsTrue()
     {
         // Arrange
@@ -97,6 +117,45 @@ public class TranslationJobControllerTests : IDisposable
 
         // Assert
         await AssertCreatedOnce(response, context);
+    }
+
+    [Fact]
+    public async Task CreateJobWithFile_RegisteredCustomReader_UsesItsContentAndCustomer()
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.Database.EnsureCreated();
+        _notifications.Setup(service => service.SendNotification(It.IsAny<string>())).ReturnsAsync(true);
+        var reader = new Mock<IJobFileReader>(MockBehavior.Strict);
+        reader.Setup(candidate => candidate.CanRead("job.custom")).Returns(true);
+        reader.Setup(candidate => candidate.ReadAsync(
+                It.IsAny<Stream>(), "Client", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new JobFile("Imported", "Reader"));
+
+        using var host = Program.CreateHostBuilder([])
+            .ConfigureWebHost(builder => builder
+                .UseTestServer()
+                .ConfigureTestServices(services =>
+                {
+                    services.AddSingleton(_notifications.Object);
+                    services.AddSingleton(reader.Object);
+                    services.ConfigureDbContext<AppDbContext>(options => options.UseSqlite(_connection));
+                }))
+            .Start();
+        using var client = host.GetTestClient();
+        using var form = new MultipartFormDataContent { { new StringContent("ignored"), "file", "job.custom" } };
+
+        // Act
+        using var response = await client.PostAsync("/api/jobs/CreateJobWithFile?customer=Client", form);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(await response.Content.ReadFromJsonAsync<bool>());
+        var saved = context.TranslationJobs.AsNoTracking().Single();
+        Assert.Equal("Imported", saved.OriginalContent);
+        Assert.Equal("Reader", saved.CustomerName);
+        Assert.Equal(0.08, saved.Price);
     }
 
     [Fact]
@@ -142,6 +201,8 @@ public class TranslationJobControllerTests : IDisposable
         Assert.Equal(1, _saves.Count);
         var saved = context.TranslationJobs.AsNoTracking().Single();
         Assert.Equal("Hello", saved.OriginalContent);
+        Assert.Equal("Meta", saved.CustomerName);
+        Assert.Equal(0.05, saved.Price);
         Assert.Equal("New", saved.Status);
         _notifications.Verify(service => service.SendNotification($"Job created: {saved.Id}"), Times.Exactly(3));
         _notifications.VerifyNoOtherCalls();
@@ -154,6 +215,7 @@ public class TranslationJobControllerTests : IDisposable
         using var scope = _host.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var job = AddNewJob(context);
+        AddTranslator(context, "Certified");
 
         // Act
         using var started = await UpdateJobStatus(job.Id, "InProgress");
@@ -166,6 +228,75 @@ public class TranslationJobControllerTests : IDisposable
         Assert.Equal("InProgress", intermediateStatus);
         Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
         Assert.Empty(await completed.Content.ReadAsStringAsync());
+        Assert.Equal("Completed", context.TranslationJobs.AsNoTracking().Single().Status);
+    }
+
+    [Theory]
+    [InlineData("Applicant")]
+    [InlineData("Deleted")]
+    [InlineData("Unknown")]
+    public async Task UpdateJobStatus_UncertifiedTranslatorStartsJob_ReturnsConflictAndPreservesJob(string status)
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var job = AddNewJob(context);
+        AddTranslator(context, status);
+
+        // Act
+        using var response = await UpdateJobStatus(job.Id, "InProgress");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Equal("Translator is not certified", problem.Title);
+        Assert.Equal((int)HttpStatusCode.Conflict, problem.Status);
+        Assert.Equivalent(job, context.TranslationJobs.AsNoTracking().Single());
+    }
+
+    [Fact]
+    public async Task UpdateJobStatus_UnknownTranslatorStartsJob_ReturnsNotFoundAndPreservesJob()
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var job = AddNewJob(context);
+
+        // Act
+        using var response = await UpdateJobStatus(job.Id, "InProgress");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Equal("Translator not found", problem.Title);
+        Assert.Equal((int)HttpStatusCode.NotFound, problem.Status);
+        Assert.Equivalent(job, context.TranslationJobs.AsNoTracking().Single());
+    }
+
+    [Theory]
+    [InlineData("Applicant")]
+    [InlineData("Deleted")]
+    public async Task UpdateJobStatus_TranslatorLosesCertificationAfterStart_CompletesJob(string status)
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var job = AddNewJob(context);
+        var translator = AddTranslator(context, "Certified");
+        using var started = await UpdateJobStatus(job.Id, "InProgress");
+        Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
+        translator.Status = status;
+        context.SaveChanges();
+
+        // Act
+        using var completed = await UpdateJobStatus(job.Id, "Completed");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
         Assert.Equal("Completed", context.TranslationJobs.AsNoTracking().Single().Status);
     }
 
@@ -207,6 +338,7 @@ public class TranslationJobControllerTests : IDisposable
         using var scope = _host.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var job = AddNewJob(context);
+        AddTranslator(context, "Certified");
 
         // Act
         using var response = await UpdateJobStatus(job.Id, newStatus);
@@ -277,6 +409,14 @@ public class TranslationJobControllerTests : IDisposable
         context.TranslationJobs.Add(job);
         context.SaveChanges();
         return job;
+    }
+
+    private static TranslatorModel AddTranslator(AppDbContext context, string status)
+    {
+        var translator = new TranslatorModel { Name = "Ana", Status = status };
+        context.Translators.Add(translator);
+        context.SaveChanges();
+        return translator;
     }
 
     private Task<HttpResponseMessage> UpdateJobStatus(int jobId, string newStatus) =>
