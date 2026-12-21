@@ -74,6 +74,11 @@ public sealed class TranslationJobService(
             {
                 return JobStatusUpdateResult.TranslatorNotFound;
             }
+
+            if (translator.Status != nameof(TranslatorStatus.Certified))
+            {
+                return JobStatusUpdateResult.TranslatorNotCertified;
+            }
         }
 
         job.Status = newStatus.ToString();
