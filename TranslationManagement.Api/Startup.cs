@@ -29,6 +29,7 @@ namespace TranslationManagement.Api
             services.AddTransient<JobFileImporter>();
             services.AddScoped<TranslationJobService>();
             services.AddScoped<DemoDataSeeder>();
+            services.AddScoped<JobTranslatorAssignmentService>();
             services.AddSwaggerGen(c =>
             {
                 c.SwaggerDoc("v1", new OpenApiInfo { Title = "TranslationManagement.Api", Version = "v1" });

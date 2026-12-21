@@ -53,7 +53,7 @@ namespace TranslationManagement.Api.Controllers
                 cancellationToken);
         }
 
-        [HttpPost]
+        [HttpPut]
         public IActionResult UpdateJobStatus([FromQuery] UpdateJobStatusRequest request)
         {
             var newStatus = request.NewStatus.Value;
@@ -64,6 +64,7 @@ namespace TranslationManagement.Api.Controllers
                 JobStatusUpdateResult.Success => NoContent(),
                 JobStatusUpdateResult.JobNotFound => Problem(title: "Job not found", statusCode: StatusCodes.Status404NotFound),
                 JobStatusUpdateResult.InvalidStatusChange => Problem(title: "Invalid status change", statusCode: StatusCodes.Status409Conflict),
+                JobStatusUpdateResult.TranslatorNotAssigned => Problem(title: "Job has no translator assigned", statusCode: StatusCodes.Status409Conflict),
                 JobStatusUpdateResult.TranslatorNotFound => Problem(title: "Translator not found", statusCode: StatusCodes.Status404NotFound),
                 JobStatusUpdateResult.TranslatorNotCertified => Problem(title: "Translator is not certified", statusCode: StatusCodes.Status409Conflict),
                 _ => throw new InvalidOperationException($"Unexpected job status update result: {result}")

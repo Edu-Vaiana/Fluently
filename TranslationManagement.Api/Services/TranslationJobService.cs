@@ -86,6 +86,11 @@ public sealed class TranslationJobService(
 
         if (job.Status == nameof(TranslationJobStatus.New) && newStatus == TranslationJobStatus.InProgress)
         {
+            if (job.AssignedTranslatorId is null)
+            {
+                return JobStatusUpdateResult.TranslatorNotAssigned;
+            }
+
             var translator = context.Translators.SingleOrDefault(t => t.Id == translatorId);
             if (translator is null)
             {

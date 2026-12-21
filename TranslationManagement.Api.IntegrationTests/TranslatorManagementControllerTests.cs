@@ -51,7 +51,7 @@ public class TranslatorManagementControllerTests
 
         // Act
         var statusQuery = status is null ? "" : $"&newStatus={Uri.EscapeDataString(status)}";
-        using var response = await client.PostAsync(
+        using var response = await client.PutAsync(
             $"/api/TranslatorsManagement/UpdateTranslatorStatus?Translator={translator.Id}{statusQuery}",
             null);
 
@@ -88,7 +88,7 @@ public class TranslatorManagementControllerTests
         context.SaveChanges();
 
         // Act
-        using var response = await client.PostAsync(
+        using var response = await client.PutAsync(
             $"/api/TranslatorsManagement/UpdateTranslatorStatus?Translator={translator.Id + 1}&newStatus=Certified",
             null);
 

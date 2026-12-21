@@ -292,7 +292,7 @@ public class TranslationJobControllerTests : IDisposable
         using var scope = _host.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var job = AddNewJob(context);
-        AddTranslator(context, "Certified");
+        AssignTranslator(context, job, AddTranslator(context, "Certified"));
 
         // Act
         using var started = await UpdateJobStatus(job.Id, "InProgress");
@@ -318,7 +318,7 @@ public class TranslationJobControllerTests : IDisposable
         using var scope = _host.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var job = AddNewJob(context);
-        AddTranslator(context, status);
+        AssignTranslator(context, job, AddTranslator(context, status));
 
         // Act
         using var response = await UpdateJobStatus(job.Id, "InProgress");
@@ -340,9 +340,10 @@ public class TranslationJobControllerTests : IDisposable
         using var scope = _host.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var job = AddNewJob(context);
+        AssignTranslator(context, job, AddTranslator(context, "Certified"));
 
         // Act
-        using var response = await UpdateJobStatus(job.Id, "InProgress");
+        using var response = await UpdateJobStatus(job.Id, "InProgress", translatorId: 2);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -364,6 +365,7 @@ public class TranslationJobControllerTests : IDisposable
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var job = AddNewJob(context);
         var translator = AddTranslator(context, "Certified");
+        AssignTranslator(context, job, translator);
         using var started = await UpdateJobStatus(job.Id, "InProgress");
         Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
         translator.Status = status;
@@ -415,7 +417,7 @@ public class TranslationJobControllerTests : IDisposable
         using var scope = _host.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var job = AddNewJob(context);
-        AddTranslator(context, "Certified");
+        AssignTranslator(context, job, AddTranslator(context, "Certified"));
 
         // Act
         using var response = await UpdateJobStatus(job.Id, newStatus);
@@ -440,7 +442,7 @@ public class TranslationJobControllerTests : IDisposable
         var statusQuery = newStatus is null ? "" : $"&newStatus={Uri.EscapeDataString(newStatus)}";
 
         // Act
-        using var response = await _client.PostAsync(
+        using var response = await _client.PutAsync(
             $"/api/jobs/UpdateJobStatus?jobId={job.Id}&translatorId=1{statusQuery}", null);
 
         // Assert
@@ -460,7 +462,7 @@ public class TranslationJobControllerTests : IDisposable
         var job = AddNewJob(context);
 
         // Act
-        using var response = await _client.PostAsync(
+        using var response = await _client.PutAsync(
             $"/api/jobs/UpdateJobStatus?jobId={job.Id + 1}&translatorId=1&newStatus=InProgress", null);
 
         // Assert
@@ -496,9 +498,15 @@ public class TranslationJobControllerTests : IDisposable
         return translator;
     }
 
-    private Task<HttpResponseMessage> UpdateJobStatus(int jobId, string newStatus) =>
-        _client.PostAsync(
-            $"/api/jobs/UpdateJobStatus?jobId={jobId}&translatorId=1&newStatus={newStatus}", null);
+    private static void AssignTranslator(AppDbContext context, TranslationJob job, TranslatorModel translator)
+    {
+        job.AssignedTranslatorId = translator.Id;
+        context.SaveChanges();
+    }
+
+    private Task<HttpResponseMessage> UpdateJobStatus(int jobId, string newStatus, int translatorId = 1) =>
+        _client.PutAsync(
+            $"/api/jobs/UpdateJobStatus?jobId={jobId}&translatorId={translatorId}&newStatus={newStatus}", null);
 
     public void Dispose()
     {

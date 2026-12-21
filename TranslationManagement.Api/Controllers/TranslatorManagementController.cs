@@ -48,7 +48,7 @@ namespace TranslationManagement.Api.Controlers
             return _context.SaveChanges() > 0;
         }
         
-        [HttpPost]
+        [HttpPut]
         public IActionResult UpdateTranslatorStatus([FromQuery] UpdateTranslatorStatusRequest request)
         {
             var newStatus = request.NewStatus.Value;

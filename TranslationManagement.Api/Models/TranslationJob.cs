@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TranslationManagement.Api.Models
 {
     public class TranslationJob
@@ -8,5 +10,8 @@ namespace TranslationManagement.Api.Models
         public string OriginalContent { get; set; }
         public string TranslatedContent { get; set; }
         public double Price { get; set; }
+
+        [JsonIgnore]
+        public int? AssignedTranslatorId { get; set; }
     }
 }
