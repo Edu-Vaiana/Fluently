@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Moq;
+using TranslationManagement.Api.Models;
 using Xunit;
-using static TranslationManagement.Api.Controllers.TranslationJobController;
 
 namespace TranslationManagement.Api.IntegrationTests;
 
@@ -46,12 +46,26 @@ public class TranslationJobControllerTests : IDisposable
     }
 
     [Fact]
+    public void AppDbContext_ExistingMigration_MatchesCurrentModel()
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        // Act
+        var hasPendingModelChanges = context.Database.HasPendingModelChanges();
+
+        // Assert
+        Assert.False(hasPendingModelChanges);
+    }
+
+    [Fact]
     public async Task CreateJob_NotificationsReturnFalse_SavesOnceAndReturnsTrue()
     {
         // Arrange
         using var scope = _host.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        context.Database.EnsureCreated();
+        context.Database.Migrate();
         _notifications.Setup(service => service.SendNotification(It.IsAny<string>())).ReturnsAsync(false);
         var job = new TranslationJob { CustomerName = "Meta", OriginalContent = "Hello" };
 
