@@ -100,13 +100,13 @@ namespace TranslationManagement.Api.Controllers
         public string UpdateJobStatus(int jobId, int translatorId, string newStatus = "")
         {
             _logger.LogInformation("Job status update request received: " + newStatus + " for job " + jobId.ToString() + " by translator " + translatorId);
-            if (ParseStatus(newStatus) is not JobStatus targetStatus)
+            if (StatusParser.Parse<JobStatus>(newStatus) is not JobStatus targetStatus)
             {
                 return "invalid status";
             }
 
             var job = _context.TranslationJobs.Single(j => j.Id == jobId);
-            var currentStatus = ParseStatus(job.Status);
+            var currentStatus = StatusParser.Parse<JobStatus>(job.Status);
 
             bool isInvalidStatusChange = (currentStatus == JobStatus.New && targetStatus == JobStatus.Completed) ||
                                          currentStatus == JobStatus.Completed || targetStatus == JobStatus.New;
@@ -119,10 +119,5 @@ namespace TranslationManagement.Api.Controllers
             _context.SaveChanges();
             return "updated";
         }
-
-        private static JobStatus? ParseStatus(string value) =>
-            Enum.TryParse<JobStatus>(value, out var status) && Enum.GetName(status) == value
-                ? status
-                : null;
     }
 }

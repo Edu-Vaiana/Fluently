@@ -11,8 +11,6 @@ namespace TranslationManagement.Api.Controlers
     [Route("api/TranslatorsManagement/[action]")]
     public class TranslatorManagementController : ControllerBase
     {
-        public static readonly string[] TranslatorStatuses = { "Applicant", "Certified", "Deleted" };
-
         private readonly ILogger<TranslatorManagementController> _logger;
         private AppDbContext _context;
 
@@ -45,7 +43,7 @@ namespace TranslationManagement.Api.Controlers
         public string UpdateTranslatorStatus(int Translator, string newStatus = "")
         {
             _logger.LogInformation("User status update request: " + newStatus + " for user " + Translator.ToString());
-            if (TranslatorStatuses.Where(status => status == newStatus).Count() == 0)
+            if (StatusParser.Parse<TranslatorStatus>(newStatus) is not TranslatorStatus)
             {
                 throw new ArgumentException("unknown status");
             }

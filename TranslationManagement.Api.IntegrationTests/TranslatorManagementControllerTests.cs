@@ -7,12 +7,71 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using TranslationManagement.Api.Models;
 using Xunit;
 
 namespace TranslationManagement.Api.IntegrationTests;
 
 public class TranslatorManagementControllerTests
 {
+    [Theory]
+    [InlineData("Applicant", true)]
+    [InlineData("Certified", true)]
+    [InlineData("Deleted", true)]
+    [InlineData("certified", false)]
+    [InlineData("1", false)]
+    [InlineData("Certified,Deleted", false)]
+    [InlineData(" Certified ", false)]
+    [InlineData("", false)]
+    public async Task UpdateTranslatorStatus_StatusName_PreservesValidationAndPersistence(
+        string status,
+        bool isValid)
+    {
+        // Arrange
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        using var host = Program.CreateHostBuilder([])
+            .ConfigureWebHost(builder => builder
+                .UseTestServer()
+                .ConfigureTestServices(services => services.ConfigureDbContext<AppDbContext>(
+                    options => options.UseSqlite(connection))))
+            .Start();
+        using var client = host.GetTestClient();
+        using var scope = host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.Database.EnsureCreated();
+        var translator = new TranslatorModel { Name = "Ana", Status = "Applicant" };
+        context.Translators.Add(translator);
+        context.SaveChanges();
+
+        // Act
+        HttpResponseMessage? response = null;
+        var error = await Record.ExceptionAsync(async () =>
+            response = await client.PostAsync(
+                $"/api/TranslatorsManagement/UpdateTranslatorStatus?Translator={translator.Id}&newStatus={Uri.EscapeDataString(status)}",
+                null));
+
+        // Assert
+        using (response)
+        {
+            if (isValid)
+            {
+                Assert.Null(error);
+                Assert.NotNull(response);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Equal("updated", await response.Content.ReadAsStringAsync());
+                Assert.Equal(status, context.Translators.AsNoTracking().Single().Status);
+            }
+            else
+            {
+                var invalid = Assert.IsType<ArgumentException>(error);
+                Assert.Equal("unknown status", invalid.Message);
+                Assert.Null(response);
+                Assert.Equal("Applicant", context.Translators.AsNoTracking().Single().Status);
+            }
+        }
+    }
+
     [Fact]
     public async Task AddTranslator_ExistingMigration_PreservesHttpContractAndPersistsTranslator()
     {
