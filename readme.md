@@ -42,6 +42,7 @@ Clone/fork to your repo and deliver as a link to your repo or share the `git-arc
 Commit to master, follow usual git culture. 
 Please include a note regarding how to run.
 
+# Added notes
 ## Note regarding how to run
 
 Run the API and the separate Blazor web app in separate terminals:
@@ -56,3 +57,22 @@ uses the API at `http://localhost:5000/`. Configure `Api:BaseAddress` (including
 the trailing slash) for other environments, for example with the environment
 variable `Api__BaseAddress`. The home page links to the job and translator
 listings; both require the API to be running.
+
+### Optional demo data
+
+The API applies the existing SQLite migrations on startup. To add fictional jobs
+and translators for a demo, start the API with the Development profile and the
+explicit option:
+
+```powershell
+dotnet run --project TranslationManagement.Api --launch-profile TranslationManagement.Api -- --DemoData:Enabled=true
+```
+
+In Visual Studio, add `--DemoData:Enabled=true` to the application arguments of
+the API's `TranslationManagement.Api` launch profile for one run, then remove it.
+
+Demo data is added only when both the jobs and translators tables are empty.
+Existing records are never changed, and restarting the command does not create
+duplicates. The option has no effect outside Development. The SQLite database
+is local and is not included in the repository; its location is relative to the
+API process's working directory.

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
+using TranslationManagement.Api.DemoData;
 using TranslationManagement.Api.JobFiles;
 using TranslationManagement.Api.Notifications;
 using TranslationManagement.Api.Services;
@@ -27,6 +28,7 @@ namespace TranslationManagement.Api
             services.AddTransient<IJobFileReader, XmlJobFileReader>();
             services.AddTransient<JobFileImporter>();
             services.AddScoped<TranslationJobService>();
+            services.AddScoped<DemoDataSeeder>();
             services.AddSwaggerGen(c =>
             {
                 c.SwaggerDoc("v1", new OpenApiInfo { Title = "TranslationManagement.Api", Version = "v1" });
