@@ -99,6 +99,42 @@ public class TranslationJobControllerTests : IDisposable
         await AssertCreatedOnce(response, context);
     }
 
+    [Fact]
+    public async Task CreateJob_SameTextFromJsonTxtAndXml_PersistsSamePrice()
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.Database.EnsureCreated();
+        _notifications.Setup(service => service.SendNotification(It.IsAny<string>())).ReturnsAsync(true);
+        var job = new TranslationJob { CustomerName = "JSON", OriginalContent = "Hello", Price = 99 };
+        using var txt = new MultipartFormDataContent { { new StringContent("Hello"), "file", "job.txt" } };
+        using var xml = new MultipartFormDataContent
+        {
+            { new StringContent("<Job><Content>Hello</Content><Customer>XML</Customer></Job>"), "file", "job.xml" }
+        };
+
+        // Act
+        using var jsonResponse = await _client.PostAsJsonAsync("/api/jobs/CreateJob", job);
+        using var txtResponse = await _client.PostAsync("/api/jobs/CreateJobWithFile?customer=TXT", txt);
+        using var xmlResponse = await _client.PostAsync("/api/jobs/CreateJobWithFile?customer=ignored", xml);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, jsonResponse.StatusCode);
+        Assert.True(await jsonResponse.Content.ReadFromJsonAsync<bool>());
+        Assert.Equal(HttpStatusCode.OK, txtResponse.StatusCode);
+        Assert.True(await txtResponse.Content.ReadFromJsonAsync<bool>());
+        Assert.Equal(HttpStatusCode.OK, xmlResponse.StatusCode);
+        Assert.True(await xmlResponse.Content.ReadFromJsonAsync<bool>());
+        var savedJobs = context.TranslationJobs.AsNoTracking().ToArray();
+        Assert.Equal(["JSON", "TXT", "XML"], savedJobs.Select(saved => saved.CustomerName).Order());
+        Assert.All(savedJobs, saved =>
+        {
+            Assert.Equal("Hello", saved.OriginalContent);
+            Assert.Equal(0.05, saved.Price);
+        });
+    }
+
     private async Task AssertCreatedOnce(HttpResponseMessage response, AppDbContext context)
     {
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
