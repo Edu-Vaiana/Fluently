@@ -21,15 +21,22 @@ namespace TranslationManagement.Api.Controlers
         }
 
         [HttpGet]
-        public TranslatorModel[] GetTranslators()
+        public TranslatorResponse[] GetTranslators()
         {
-            return _context.Translators.ToArray();
+            return ToResponses(_context.Translators);
         }
 
         [HttpGet]
-        public TranslatorModel[] GetTranslatorsByName(string name)
+        public TranslatorResponse[] GetTranslatorsByName(string name)
         {
-            return _context.Translators.Where(t => t.Name == name).ToArray();
+            return ToResponses(_context.Translators.Where(t => t.Name == name));
+        }
+
+        private static TranslatorResponse[] ToResponses(IQueryable<TranslatorModel> translators)
+        {
+            return translators
+                .Select(t => new TranslatorResponse(t.Id, t.Name, t.HourlyRate, t.Status))
+                .ToArray();
         }
 
         [HttpPost]

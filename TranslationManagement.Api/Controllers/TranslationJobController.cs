@@ -49,7 +49,7 @@ namespace TranslationManagement.Api.Controllers
         [HttpPost]
         public async Task<bool> CreateJob(TranslationJob job, CancellationToken cancellationToken)
         {
-            job.Status = nameof(JobStatus.New);
+            job.Status = nameof(TranslationJobStatus.New);
             SetPrice(job);
             _context.TranslationJobs.Add(job);
             var success = await _context.SaveChangesAsync(cancellationToken) > 0;
@@ -104,8 +104,8 @@ namespace TranslationManagement.Api.Controllers
             _logger.LogInformation("Job status update request received: " + newStatus + " for job " + request.JobId.ToString() + " by translator " + request.TranslatorId);
             var job = _context.TranslationJobs.Single(j => j.Id == request.JobId);
 
-            bool isInvalidStatusChange = (job.Status == nameof(JobStatus.New) && newStatus == JobStatus.Completed) ||
-                                         job.Status == nameof(JobStatus.Completed) || newStatus == JobStatus.New;
+            bool isInvalidStatusChange = (job.Status == nameof(TranslationJobStatus.New) && newStatus == TranslationJobStatus.Completed) ||
+                                         job.Status == nameof(TranslationJobStatus.Completed) || newStatus == TranslationJobStatus.New;
             if (isInvalidStatusChange)
             {
                 return "invalid status change";
@@ -123,7 +123,7 @@ namespace TranslationManagement.Api.Controllers
         public int TranslatorId { get; set; }
 
         [Required]
-        [EnumDataType(typeof(JobStatus))]
-        public JobStatus? NewStatus { get; set; }
+        [EnumDataType(typeof(TranslationJobStatus))]
+        public TranslationJobStatus? NewStatus { get; set; }
     }
 }

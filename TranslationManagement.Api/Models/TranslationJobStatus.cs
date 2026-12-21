@@ -1,6 +1,6 @@
 namespace TranslationManagement.Api.Models;
 
-public enum JobStatus
+public enum TranslationJobStatus
 {
     New,
     InProgress,
