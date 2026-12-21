@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using External.ThirdParty.Services;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -131,13 +132,9 @@ public class TranslationJobControllerTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Completed", "invalid status change")]
-    [InlineData("Inprogress", "invalid status")]
-    [InlineData("1", "invalid status")]
-    [InlineData("New,InProgress", "invalid status")]
-    public async Task UpdateJobStatus_InvalidTargetForNewJob_RejectsChangeAndPreservesJob(
-        string newStatus,
-        string expectedResponse)
+    [InlineData("Completed")]
+    [InlineData("0")]
+    public async Task UpdateJobStatus_ForbiddenTargetForNewJob_RejectsChangeAndPreservesJob(string newStatus)
     {
         // Arrange
         using var scope = _host.Services.CreateScope();
@@ -148,7 +145,52 @@ public class TranslationJobControllerTests : IDisposable
         var response = await UpdateJobStatus(job.Id, newStatus);
 
         // Assert
-        Assert.Equal(expectedResponse, response);
+        Assert.Equal("invalid status change", response);
+        Assert.Equivalent(job, context.TranslationJobs.AsNoTracking().Single());
+    }
+
+    [Theory]
+    [InlineData("InProgress")]
+    [InlineData("inprogress")]
+    [InlineData("1")]
+    [InlineData("New,InProgress")]
+    public async Task UpdateJobStatus_ValidBoundStatus_PersistsCanonicalName(string newStatus)
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var job = AddNewJob(context);
+
+        // Act
+        var response = await UpdateJobStatus(job.Id, newStatus);
+
+        // Assert
+        Assert.Equal("updated", response);
+        Assert.Equal("InProgress", context.TranslationJobs.AsNoTracking().Single().Status);
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("99")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task UpdateJobStatus_InvalidOrMissingStatus_ReturnsBadRequestAndPreservesJob(string? newStatus)
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var job = AddNewJob(context);
+        var statusQuery = newStatus is null ? "" : $"&newStatus={Uri.EscapeDataString(newStatus)}";
+
+        // Act
+        using var response = await _client.PostAsync(
+            $"/api/jobs/UpdateJobStatus?jobId={job.Id}&translatorId=1{statusQuery}", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Contains("newStatus", problem.Errors.Keys, StringComparer.OrdinalIgnoreCase);
         Assert.Equivalent(job, context.TranslationJobs.AsNoTracking().Single());
     }
 

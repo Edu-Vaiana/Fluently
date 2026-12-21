@@ -1,6 +1,6 @@
 namespace TranslationManagement.Api.Models;
 
-internal enum TranslatorStatus
+public enum TranslatorStatus
 {
     Applicant,
     Certified,

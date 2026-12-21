@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -15,17 +16,21 @@ namespace TranslationManagement.Api.IntegrationTests;
 public class TranslatorManagementControllerTests
 {
     [Theory]
-    [InlineData("Applicant", true)]
-    [InlineData("Certified", true)]
-    [InlineData("Deleted", true)]
-    [InlineData("certified", false)]
-    [InlineData("1", false)]
-    [InlineData("Certified,Deleted", false)]
-    [InlineData(" Certified ", false)]
-    [InlineData("", false)]
-    public async Task UpdateTranslatorStatus_StatusName_PreservesValidationAndPersistence(
-        string status,
-        bool isValid)
+    [InlineData("Applicant", "Applicant")]
+    [InlineData("0", "Applicant")]
+    [InlineData("Certified", "Certified")]
+    [InlineData("Deleted", "Deleted")]
+    [InlineData("certified", "Certified")]
+    [InlineData("1", "Certified")]
+    [InlineData(" Certified ", "Certified")]
+    [InlineData("Applicant,Certified", "Certified")]
+    [InlineData("Certified,Deleted", null)]
+    [InlineData("99", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public async Task UpdateTranslatorStatus_BoundStatus_ValidatesAndPersistsCanonicalName(
+        string? status,
+        string? expectedStatus)
     {
         // Arrange
         using var connection = new SqliteConnection("Data Source=:memory:");
@@ -45,30 +50,25 @@ public class TranslatorManagementControllerTests
         context.SaveChanges();
 
         // Act
-        HttpResponseMessage? response = null;
-        var error = await Record.ExceptionAsync(async () =>
-            response = await client.PostAsync(
-                $"/api/TranslatorsManagement/UpdateTranslatorStatus?Translator={translator.Id}&newStatus={Uri.EscapeDataString(status)}",
-                null));
+        var statusQuery = status is null ? "" : $"&newStatus={Uri.EscapeDataString(status)}";
+        using var response = await client.PostAsync(
+            $"/api/TranslatorsManagement/UpdateTranslatorStatus?Translator={translator.Id}{statusQuery}",
+            null);
 
         // Assert
-        using (response)
+        if (expectedStatus is not null)
         {
-            if (isValid)
-            {
-                Assert.Null(error);
-                Assert.NotNull(response);
-                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-                Assert.Equal("updated", await response.Content.ReadAsStringAsync());
-                Assert.Equal(status, context.Translators.AsNoTracking().Single().Status);
-            }
-            else
-            {
-                var invalid = Assert.IsType<ArgumentException>(error);
-                Assert.Equal("unknown status", invalid.Message);
-                Assert.Null(response);
-                Assert.Equal("Applicant", context.Translators.AsNoTracking().Single().Status);
-            }
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("updated", await response.Content.ReadAsStringAsync());
+            Assert.Equal(expectedStatus, context.Translators.AsNoTracking().Single().Status);
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+            Assert.NotNull(problem);
+            Assert.Contains("newStatus", problem.Errors.Keys, StringComparer.OrdinalIgnoreCase);
+            Assert.Equal("Applicant", context.Translators.AsNoTracking().Single().Status);
         }
     }
 

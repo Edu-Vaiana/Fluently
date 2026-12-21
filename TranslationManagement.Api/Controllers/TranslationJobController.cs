@@ -1,4 +1,5 @@
 ﻿using System;
+using System.ComponentModel.DataAnnotations;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -97,27 +98,32 @@ namespace TranslationManagement.Api.Controllers
         }
 
         [HttpPost]
-        public string UpdateJobStatus(int jobId, int translatorId, string newStatus = "")
+        public string UpdateJobStatus([FromQuery] UpdateJobStatusRequest request)
         {
-            _logger.LogInformation("Job status update request received: " + newStatus + " for job " + jobId.ToString() + " by translator " + translatorId);
-            if (StatusParser.Parse<JobStatus>(newStatus) is not JobStatus targetStatus)
-            {
-                return "invalid status";
-            }
+            var newStatus = request.NewStatus.Value;
+            _logger.LogInformation("Job status update request received: " + newStatus + " for job " + request.JobId.ToString() + " by translator " + request.TranslatorId);
+            var job = _context.TranslationJobs.Single(j => j.Id == request.JobId);
 
-            var job = _context.TranslationJobs.Single(j => j.Id == jobId);
-            var currentStatus = StatusParser.Parse<JobStatus>(job.Status);
-
-            bool isInvalidStatusChange = (currentStatus == JobStatus.New && targetStatus == JobStatus.Completed) ||
-                                         currentStatus == JobStatus.Completed || targetStatus == JobStatus.New;
+            bool isInvalidStatusChange = (job.Status == nameof(JobStatus.New) && newStatus == JobStatus.Completed) ||
+                                         job.Status == nameof(JobStatus.Completed) || newStatus == JobStatus.New;
             if (isInvalidStatusChange)
             {
                 return "invalid status change";
             }
 
-            job.Status = newStatus;
+            job.Status = newStatus.ToString();
             _context.SaveChanges();
             return "updated";
         }
+    }
+
+    public class UpdateJobStatusRequest
+    {
+        public int JobId { get; set; }
+        public int TranslatorId { get; set; }
+
+        [Required]
+        [EnumDataType(typeof(JobStatus))]
+        public JobStatus? NewStatus { get; set; }
     }
 }

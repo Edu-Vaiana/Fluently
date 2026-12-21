@@ -1,4 +1,4 @@
-﻿using System;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,19 +40,24 @@ namespace TranslationManagement.Api.Controlers
         }
         
         [HttpPost]
-        public string UpdateTranslatorStatus(int Translator, string newStatus = "")
+        public string UpdateTranslatorStatus([FromQuery] UpdateTranslatorStatusRequest request)
         {
-            _logger.LogInformation("User status update request: " + newStatus + " for user " + Translator.ToString());
-            if (StatusParser.Parse<TranslatorStatus>(newStatus) is not TranslatorStatus)
-            {
-                throw new ArgumentException("unknown status");
-            }
-
-            var job = _context.Translators.Single(j => j.Id == Translator);
-            job.Status = newStatus;
+            var newStatus = request.NewStatus.Value;
+            _logger.LogInformation("User status update request: " + newStatus + " for user " + request.Translator.ToString());
+            var job = _context.Translators.Single(j => j.Id == request.Translator);
+            job.Status = newStatus.ToString();
             _context.SaveChanges();
 
             return "updated";
         }
+    }
+
+    public class UpdateTranslatorStatusRequest
+    {
+        public int Translator { get; set; }
+
+        [Required]
+        [EnumDataType(typeof(TranslatorStatus))]
+        public TranslatorStatus? NewStatus { get; set; }
     }
 }
