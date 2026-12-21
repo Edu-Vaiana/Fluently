@@ -1,15 +1,17 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Linq;
-using External.ThirdParty.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TranslationManagement.Api.Controlers;
 using TranslationManagement.Api.Models;
+using TranslationManagement.Api.Notifications;
 
 namespace TranslationManagement.Api.Controllers
 {
@@ -29,11 +31,16 @@ namespace TranslationManagement.Api.Controllers
 
         private AppDbContext _context;
         private readonly ILogger<TranslatorManagementController> _logger;
+        private readonly JobNotificationSender _notifications;
 
-        public TranslationJobController(IServiceScopeFactory scopeFactory, ILogger<TranslatorManagementController> logger)
+        public TranslationJobController(
+            IServiceScopeFactory scopeFactory,
+            ILogger<TranslatorManagementController> logger,
+            JobNotificationSender notifications)
         {
             _context = scopeFactory.CreateScope().ServiceProvider.GetService<AppDbContext>();
             _logger = logger;
+            _notifications = notifications;
         }
 
         [HttpGet]
@@ -49,38 +56,36 @@ namespace TranslationManagement.Api.Controllers
         }
 
         [HttpPost]
-        public bool CreateJob(TranslationJob job)
+        public async Task<bool> CreateJob(TranslationJob job, CancellationToken cancellationToken)
         {
             job.Status = nameof(JobStatus.New);
             SetPrice(job);
             _context.TranslationJobs.Add(job);
-            bool success = _context.SaveChanges() > 0;
+            var success = await _context.SaveChangesAsync(cancellationToken) > 0;
             if (success)
             {
-                var notificationSvc = new UnreliableNotificationService();
-                while (!notificationSvc.SendNotification("Job created: " + job.Id).Result)
-                {
-                }
-
-                _logger.LogInformation("New job notification sent");
+                await _notifications.SendAsync(job.Id, cancellationToken);
             }
 
             return success;
         }
 
         [HttpPost]
-        public bool CreateJobWithFile(IFormFile file, string customer)
+        public async Task<bool> CreateJobWithFile(
+            IFormFile file,
+            string customer,
+            CancellationToken cancellationToken)
         {
-            var reader = new StreamReader(file.OpenReadStream());
+            using var reader = new StreamReader(file.OpenReadStream());
             string content;
 
             if (file.FileName.EndsWith(".txt"))
             {
-                content = reader.ReadToEnd();
+                content = await reader.ReadToEndAsync(cancellationToken);
             }
             else if (file.FileName.EndsWith(".xml"))
             {
-                var xdoc = XDocument.Parse(reader.ReadToEnd());
+                var xdoc = XDocument.Parse(await reader.ReadToEndAsync(cancellationToken));
                 content = xdoc.Root.Element("Content").Value;
                 customer = xdoc.Root.Element("Customer").Value.Trim();
             }
@@ -98,7 +103,7 @@ namespace TranslationManagement.Api.Controllers
 
             SetPrice(newJob);
 
-            return CreateJob(newJob);
+            return await CreateJob(newJob, cancellationToken);
         }
 
         [HttpPost]

@@ -1,10 +1,14 @@
 using System.Net;
+using System.Net.Http.Json;
+using External.ThirdParty.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Moq;
 using Xunit;
 using static TranslationManagement.Api.Controllers.TranslationJobController;
 
@@ -13,19 +17,83 @@ namespace TranslationManagement.Api.IntegrationTests;
 public class TranslationJobControllerTests : IDisposable
 {
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SaveCounter _saves = new();
+    private readonly Mock<INotificationService> _notifications = new(MockBehavior.Strict);
     private readonly IHost _host;
     private readonly HttpClient _client;
 
     public TranslationJobControllerTests()
     {
+        var clock = new Mock<TimeProvider> { CallBase = true };
+        clock.Setup(provider => provider.CreateTimer(
+                It.IsAny<TimerCallback>(), It.IsAny<object?>(), It.IsAny<TimeSpan>(), It.IsAny<TimeSpan>()))
+            .Returns((TimerCallback callback, object? state, TimeSpan _, TimeSpan period) =>
+                TimeProvider.System.CreateTimer(callback, state, TimeSpan.Zero, period));
+
         _connection.Open();
         _host = Program.CreateHostBuilder([])
             .ConfigureWebHost(builder => builder
                 .UseTestServer()
-                .ConfigureTestServices(services => services.ConfigureDbContext<AppDbContext>(
-                    options => options.UseSqlite(_connection))))
+                .ConfigureTestServices(services =>
+                {
+                    services.AddSingleton(clock.Object);
+                    services.AddSingleton(_notifications.Object);
+                    services.ConfigureDbContext<AppDbContext>(
+                        options => options.UseSqlite(_connection).AddInterceptors(_saves));
+                }))
             .Start();
         _client = _host.GetTestClient();
+    }
+
+    [Fact]
+    public async Task CreateJob_NotificationsReturnFalse_SavesOnceAndReturnsTrue()
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.Database.EnsureCreated();
+        _notifications.Setup(service => service.SendNotification(It.IsAny<string>())).ReturnsAsync(false);
+        var job = new TranslationJob { CustomerName = "Meta", OriginalContent = "Hello" };
+
+        // Act
+        using var response = await _client.PostAsJsonAsync("/api/jobs/CreateJob", job);
+
+        // Assert
+        await AssertCreatedOnce(response, context);
+    }
+
+    [Theory]
+    [InlineData("job.txt", "Hello")]
+    [InlineData("job.xml", "<Job><Content>Hello</Content><Customer>Meta</Customer></Job>")]
+    public async Task CreateJobWithFile_NotificationsThrow_SavesOnceAndReturnsTrue(
+        string fileName,
+        string content)
+    {
+        // Arrange
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.Database.EnsureCreated();
+        _notifications.Setup(service => service.SendNotification(It.IsAny<string>()))
+            .ThrowsAsync(new ApplicationException());
+        using var form = new MultipartFormDataContent { { new StringContent(content), "file", fileName } };
+
+        // Act
+        using var response = await _client.PostAsync("/api/jobs/CreateJobWithFile?customer=Meta", form);
+
+        // Assert
+        await AssertCreatedOnce(response, context);
+    }
+
+    private async Task AssertCreatedOnce(HttpResponseMessage response, AppDbContext context)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(await response.Content.ReadFromJsonAsync<bool>());
+        Assert.Equal(1, _saves.Count);
+        var saved = context.TranslationJobs.AsNoTracking().Single();
+        Assert.Equal("Hello", saved.OriginalContent);
+        Assert.Equal("New", saved.Status);
+        _notifications.Verify(service => service.SendNotification($"Job created: {saved.Id}"), Times.Exactly(3));
+        _notifications.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -99,5 +167,27 @@ public class TranslationJobControllerTests : IDisposable
         _client.Dispose();
         _host.Dispose();
         _connection.Dispose();
+    }
+
+    private sealed class SaveCounter : SaveChangesInterceptor
+    {
+        public int Count { get; private set; }
+
+        public override InterceptionResult<int> SavingChanges(
+            DbContextEventData eventData,
+            InterceptionResult<int> result)
+        {
+            Count++;
+            return result;
+        }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            Count++;
+            return ValueTask.FromResult(result);
+        }
     }
 }
