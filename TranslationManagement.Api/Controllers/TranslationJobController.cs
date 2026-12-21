@@ -1,16 +1,14 @@
-﻿using System;
-using System.ComponentModel.DataAnnotations;
-using System.IO;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Xml;
-using System.Xml.Linq;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using TranslationManagement.Api.Calculations;
 using TranslationManagement.Api.Controlers;
+using TranslationManagement.Api.JobFiles;
 using TranslationManagement.Api.Models;
 using TranslationManagement.Api.Notifications;
 
@@ -23,15 +21,18 @@ namespace TranslationManagement.Api.Controllers
         private AppDbContext _context;
         private readonly ILogger<TranslatorManagementController> _logger;
         private readonly JobNotificationSender _notifications;
+        private readonly JobFileImporter _fileImporter;
 
         public TranslationJobController(
             IServiceScopeFactory scopeFactory,
             ILogger<TranslatorManagementController> logger,
-            JobNotificationSender notifications)
+            JobNotificationSender notifications,
+            JobFileImporter fileImporter)
         {
             _context = scopeFactory.CreateScope().ServiceProvider.GetService<AppDbContext>();
             _logger = logger;
             _notifications = notifications;
+            _fileImporter = fileImporter;
         }
 
         [HttpGet]
@@ -40,17 +41,11 @@ namespace TranslationManagement.Api.Controllers
             return _context.TranslationJobs.ToArray();
         }
 
-        const double PricePerCharacter = 0.01;
-        private void SetPrice(TranslationJob job)
-        {
-            job.Price = job.OriginalContent.Length * PricePerCharacter;
-        }
-
         [HttpPost]
         public async Task<bool> CreateJob(TranslationJob job, CancellationToken cancellationToken)
         {
             job.Status = nameof(TranslationJobStatus.New);
-            SetPrice(job);
+            job.Price = PriceCalculations.Calculate(job.OriginalContent);
             _context.TranslationJobs.Add(job);
             var success = await _context.SaveChangesAsync(cancellationToken) > 0;
             if (success)
@@ -67,32 +62,15 @@ namespace TranslationManagement.Api.Controllers
             string customer,
             CancellationToken cancellationToken)
         {
-            using var reader = new StreamReader(file.OpenReadStream());
-            string content;
-
-            if (file.FileName.EndsWith(".txt"))
-            {
-                content = await reader.ReadToEndAsync(cancellationToken);
-            }
-            else if (file.FileName.EndsWith(".xml"))
-            {
-                var xdoc = XDocument.Parse(await reader.ReadToEndAsync(cancellationToken));
-                content = xdoc.Root.Element("Content").Value;
-                customer = xdoc.Root.Element("Customer").Value.Trim();
-            }
-            else
-            {
-                throw new NotSupportedException("unsupported file");
-            }
+            using var stream = file.OpenReadStream();
+            var jobFile = await _fileImporter.ReadAsync(stream, file.FileName, customer, cancellationToken);
 
             var newJob = new TranslationJob()
             {
-                OriginalContent = content,
+                OriginalContent = jobFile.Content,
                 TranslatedContent = "",
-                CustomerName = customer,
+                CustomerName = jobFile.Customer,
             };
-
-            SetPrice(newJob);
 
             return await CreateJob(newJob, cancellationToken);
         }
